@@ -1,4 +1,5 @@
 """Run the research solver as a subprocess and keep its outputs by query."""
+import contextlib
 import hashlib
 import json
 import os
@@ -125,12 +126,13 @@ def run(script, args, timeout, locks=None, live=False):
     python = [sys.executable, "--script"] if config.FROZEN else [sys.executable]
     command = [*python, *map(str, script), *map(str, args), "--threads", str(config.THREADS)]
     env = dict(os.environ, APP_LOCKS=str(locks) if locks else "", SOLVER_PROGRESS=str(PROGRESS) if live else "")
-    env.pop("POKERLAB_CHECK_EVERY", None)
-    env.pop("POKERLAB_GAIN_PCT", None)
+    names = ("POKERLAB_CHECK_EVERY", "POKERLAB_GAIN_PCT", "POKERLAB_SAVE_STATE", "POKERLAB_LOAD_STATE")
+    for name in names:
+        env.pop(name, None)
     if "--check-every" in command:
         i = command.index("--check-every")
-        env["POKERLAB_CHECK_EVERY"], env["POKERLAB_GAIN_PCT"] = command[i+1:i+3]
-        del command[i:i+3]
+        env.update({k: v for k, v in zip(names, command[i+1:i+5]) if v})
+        del command[i:i+5]
     try:
         done = subprocess.run(command, cwd=config.ENGINE, capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
@@ -167,7 +169,11 @@ def execute(target, source, limit, full=True, locks=None):
                     stop, timeout = ["--seconds", limit["seconds"]], limit["seconds"] + 60
                 if "flop_check" in limit:
                     check = limit["flop_check"]
-                    stop += ["--check-every", check["every"], check["max_gain_pct"]]
+                    state = saved_file(source[1], check)
+                    before = saved_progress(state, limit)
+                    part = state.with_suffix(".part")
+                    part.unlink(missing_ok=True)
+                    stop += ["--check-every", check["every"], check["max_gain_pct"], part, state if before else ""]
                 run([config.APP / "server/search.py", config.ENGINE], [target, *source, *stop, *extra], timeout, locks, live=True)
                 break
             except SolveError as e:
@@ -192,7 +198,8 @@ def execute(target, source, limit, full=True, locks=None):
                   if line.startswith('{"check":')]
         if not checks:
             raise SolveError("This flop engine did not run continuous checks")
-        meta["checks"] = checks
+        meta["checks"] = before + checks
+        meta["saved"] = keep_progress(state, part, limit, meta["checks"])
     prune()
     return meta
 
@@ -235,6 +242,43 @@ def wants_full(query):
     a, b = map(hands_in, query["ranges"])
     return a * b <= FULL_FLOP_PAIRS
 
+
+def saved_file(query, check):
+    text = json.dumps([query.read_text(), check], sort_keys=True)
+    return config.DATA / "states" / (hashlib.sha256(text.encode()).hexdigest()[:20] + ".state")
+
+
+def saved_progress(state, limit):
+    """The checks made before the saved state, or [] when this solve has to start from zero."""
+    state.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        note = json.loads(state.with_suffix(".json").read_text())
+        stat = state.stat()
+    except (OSError, ValueError):
+        return []
+    every = limit["flop_check"]["every"]
+    fits = (note["bytes"], note["written"]) == (stat.st_size, stat.st_mtime_ns)
+    return note["checks"] if fits and note["done"] < limit["iterations"] and note["done"] % every == 0 else []
+
+
+def keep_progress(state, part, limit, checks):
+    """Keep the state of a flop that is still above its target, and drop it once the flop has passed."""
+    note = state.with_suffix(".json")
+    if max(checks[-1]["gains_pct"]) <= limit["flop_check"]["max_gain_pct"]:
+        for path in (note, state, part):
+            path.unlink(missing_ok=True)
+        return False
+    if not part.is_file():
+        return False
+    with contextlib.suppress(OSError, ValueError):
+        if json.loads(note.read_text())["done"] > checks[-1]["check"]:   # Solved again to a lower cap. Keep the longer one.
+            part.unlink()
+            return True
+    note.unlink(missing_ok=True)
+    os.replace(part, state)
+    stat = state.stat()
+    note.write_text(json.dumps(dict(done=checks[-1]["check"], checks=checks, bytes=stat.st_size, written=stat.st_mtime_ns)))
+    return True
 
 def solve(request):
     query = query_of(request)

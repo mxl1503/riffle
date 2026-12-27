@@ -6615,8 +6615,10 @@ int main(int argc, char** argv) {
     const char* interval = std::getenv("POKERLAB_CHECK_EVERY");
     const int every = interval ? std::stoi(interval) : 0;
     const double target = every ? std::stod(std::getenv("POKERLAB_GAIN_PCT")) : 0;
+    const char* save = std::getenv("POKERLAB_SAVE_STATE");
+    if (const char* from = std::getenv("POKERLAB_LOAD_STATE")) S.load_progress(from);
     const int use_end = o.adapt_it > 0 ? o.adapt_it : o.iters;   // the usage window ends here
-    for (int it = 1; it <= o.iters; ++it) {
+    for (int it = S.done + 1; it <= o.iters; ++it) {
       if (o.usage > 0 && it == std::max(1, use_end - o.usage + 1)) S.usage_start();
       S.iterate();
       if (it == o.forecast_at) {
@@ -6641,7 +6643,10 @@ int main(int argc, char** argv) {
         std::fflush(stdout);
       }
       if (o.eval_every > 0 && it % o.eval_every == 0 && it != o.iters) report();
-      if (every && (it % every == 0 || it == o.iters) && S.check_flop(target)) break;
+      if (every && (it % every == 0 || it == o.iters)) {
+        if (S.check_flop(target)) break;
+        if (it == o.iters && save) S.save_progress(save);
+      }
       if (o.time_s > 0 && now_s() - t0 >= o.time_s) break;
     }
     if (!o.prior.empty() && S.done < Solver::burn)

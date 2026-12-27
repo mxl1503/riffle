@@ -48,7 +48,7 @@ def summary(solve_id, cached):
                 change = [round(now - was, 2) if q == first else round(was - now, 2) for q in (0, 1)]
         except (OSError, KeyError, ValueError):
             pass
-    return dict(flop_check=s.info.get("flop_check"), checks=s.info.get("checks"), usual=usual, few=(s.method.get("iterations") or 0) < usual, lock_change=change,
+    return dict(flop_check=s.info.get("flop_check"), checks=s.info.get("checks"), saved=s.info.get("saved"), usual=usual, few=(s.method.get("iterations") or 0) < usual, lock_change=change,
                 id=solve_id, cached=cached, street=s.street, board=s.board, wall_s=s.info["wall_s"],
                 seconds=s.info.get("seconds"), target=s.info.get("iterations"), updates=s.method.get("iterations"),
                 parent=s.info.get("parent"),

@@ -1,7 +1,8 @@
 # Riffle
 
 > This is a private, modified copy of [rwt-9829/riffle](https://github.com/rwt-9829/riffle), based on commit `b3df4ad`
-> and changed since December 2026 for PokerLab. It adds an [MSVC build](msvc/README.md). The licence is still
+> and changed since December 2026 for PokerLab. It adds an [MSVC build](msvc/README.md), flop solves
+> that stop once they are accurate enough, and continuing a flop that reached its iteration cap. The licence is still
 > GPL-3.0: anyone who is given a build must also be given its source.
 
 A no-limit hold'em postflop solver with a browser interface. The solver, the service and the page all run on your
