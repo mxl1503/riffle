@@ -125,6 +125,12 @@ def run(script, args, timeout, locks=None, live=False):
     python = [sys.executable, "--script"] if config.FROZEN else [sys.executable]
     command = [*python, *map(str, script), *map(str, args), "--threads", str(config.THREADS)]
     env = dict(os.environ, APP_LOCKS=str(locks) if locks else "", SOLVER_PROGRESS=str(PROGRESS) if live else "")
+    env.pop("POKERLAB_CHECK_EVERY", None)
+    env.pop("POKERLAB_GAIN_PCT", None)
+    if "--check-every" in command:
+        i = command.index("--check-every")
+        env["POKERLAB_CHECK_EVERY"], env["POKERLAB_GAIN_PCT"] = command[i+1:i+3]
+        del command[i:i+3]
     try:
         done = subprocess.run(command, cwd=config.ENGINE, capture_output=True, text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
@@ -159,6 +165,9 @@ def execute(target, source, limit, full=True, locks=None):
                     stop, timeout = ["--steps", limit["iterations"]], config.ITERATION_TIMEOUT
                 else:
                     stop, timeout = ["--seconds", limit["seconds"]], limit["seconds"] + 60
+                if "flop_check" in limit:
+                    check = limit["flop_check"]
+                    stop += ["--check-every", check["every"], check["max_gain_pct"]]
                 run([config.APP / "server/search.py", config.ENGINE], [target, *source, *stop, *extra], timeout, locks, live=True)
                 break
             except SolveError as e:
@@ -178,6 +187,12 @@ def execute(target, source, limit, full=True, locks=None):
                 dict(exploitability_pct=r["exploitability_pct"], gains_pct=r["gains_pct"], ev=r["ev"])))
         except SolveError:
             pass
+    if "flop_check" in limit:
+        checks = [json.loads(line) for line in (target / "solve.out").read_text().splitlines()
+                  if line.startswith('{"check":')]
+        if not checks:
+            raise SolveError("This flop engine did not run continuous checks")
+        meta["checks"] = checks
     prune()
     return meta
 
@@ -225,6 +240,14 @@ def solve(request):
     query = query_of(request)
     limit = limit_of(request.get("seconds"), request.get("iterations"))
     full = wants_full(query)
+    if "flop_check" in request:
+        check = request["flop_check"]
+        if (full or query["root"]["street"] != "flop" or "iterations" not in limit
+                or not isinstance(check, dict) or set(check) != {"every", "max_gain_pct"}
+                or type(check["every"]) is not int or not 1 <= check["every"] <= limit["iterations"]
+                or type(check["max_gain_pct"]) not in (int, float) or not 0 < check["max_gain_pct"] <= 100):
+            raise SolveError("Expected a packed flop with a valid continuous check")
+        limit["flop_check"] = check
     text = json.dumps(dict(query=query, full=full, values=4, **limit), sort_keys=True)
     solve_id = hashlib.sha256(text.encode()).hexdigest()[:20]
     target = config.DATA / "solves" / solve_id

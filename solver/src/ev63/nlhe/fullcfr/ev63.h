@@ -1,9 +1,10 @@
 // Included inside Solver. The fast engine retains only the flop average.
 // Evaluate its published grid with the final turn/river strategies, once.
 bool local_br63 = false;
+bool probing = false;      // a check during the solve: report the gains and write nothing
 std::vector<float> root_actions63;
 
-void display63() {
+bool display63(double limit = 0) {
   if (!o.batch || o.lock != -1 || !o.exact_ai || o.kt != 49 || o.groups > 1 || o.half ||
       o.ttie || o.rtie || o.prune || o.turncls || o.trainsub || o.inner || o.usage ||
       o.turn_baseline || o.river_rate || o.opponent_mix || o.mixk || o.eval_every >= 0 ||
@@ -12,7 +13,7 @@ void display63() {
     throw std::runtime_error("EV display requires a standard automatic flop search");
   const double start = now_s();
   // Reload after forecasting and all other export transformations.
-  for (int p = 0; p < 2; ++p) load_flop(o.save_flop, p);
+  if (!probing) for (int p = 0; p < 2; ++p) load_flop(o.save_flop, p);
   const double asym = std::max(flop_asymmetry(0), flop_asymmetry(1));
   if (asym > 2e-6) throw std::runtime_error("incompatible suit copies in exported flop policy");
   opening.clear();
@@ -53,6 +54,23 @@ void display63() {
     local_br63 = true;
     flop_cfr(0, p, G.range[p], G.range[1-p], dst+3*NS);
   }
+
+  if (probing) {
+    double gains[2];
+    for (int p = 0; p < 2; ++p) {
+      const auto w = rows.data() + 4*p*NS;
+      double delta = 0;
+      for (int h = 0; h < NS; ++h)
+        delta += double(w[h]) * (double(w[3*NS+h]) - double(w[2*NS+h]));
+      const double pct = 100 * delta / G.Z / G.pot0;
+      if (!std::isfinite(pct) || pct < -0.001)
+        throw std::runtime_error("invalid checkpoint gain");
+      gains[p] = std::max(0., pct);
+    }
+    std::printf("{\"check\":%d,\"gains_pct\":[%.12g,%.12g]}\n",done,gains[0],gains[1]);
+    std::fflush(stdout);
+    return std::max(gains[0], gains[1]) <= limit;
+  }
   rows.insert(rows.end(),root_actions63.begin(),root_actions63.end());
   FILE* f = std::fopen("ev.bin", "wb");
   if (!f || std::fwrite(rows.data(), sizeof(float), rows.size(), f) != rows.size() ||
@@ -60,4 +78,5 @@ void display63() {
   std::printf("{\"flop_ev\":{\"wall_s\":%.8f,\"pot\":%.0f,\"pair_mass\":%.17g,"
               "\"max_asymmetry\":%.8g,\"narrowed\":%s}}\n",
               now_s()-start,G.pot0,G.Z,asym,(o.pick_turn && done>=o.pick_at)?"true":"false");
+  return false;
 }

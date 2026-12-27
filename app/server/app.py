@@ -48,7 +48,7 @@ def summary(solve_id, cached):
                 change = [round(now - was, 2) if q == first else round(was - now, 2) for q in (0, 1)]
         except (OSError, KeyError, ValueError):
             pass
-    return dict(usual=usual, few=(s.method.get("iterations") or 0) < usual, lock_change=change,
+    return dict(flop_check=s.info.get("flop_check"), checks=s.info.get("checks"), usual=usual, few=(s.method.get("iterations") or 0) < usual, lock_change=change,
                 id=solve_id, cached=cached, street=s.street, board=s.board, wall_s=s.info["wall_s"],
                 seconds=s.info.get("seconds"), target=s.info.get("iterations"), updates=s.method.get("iterations"),
                 parent=s.info.get("parent"),
@@ -61,7 +61,7 @@ def summary(solve_id, cached):
 def get(path, q):
     one = lambda k, d="": q.get(k, [d])[0]
     if path == "/api/presets":
-        return dict(presets=presets.load(), trees=presets.TREES, grid=GRID, default_seconds=config.DEFAULT_SECONDS,
+        return dict(continuous_flop=True, presets=presets.load(), trees=presets.TREES, grid=GRID, default_seconds=config.DEFAULT_SECONDS,
                     min_seconds=config.MIN_SECONDS, max_seconds=config.MAX_SECONDS, max_iterations=config.MAX_ITERATIONS, threads=config.THREADS)
     if path == "/api/solve":
         return summary(one("id"), True)

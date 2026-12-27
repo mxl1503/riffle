@@ -60,7 +60,7 @@ if test -f "$src/fullcfr.cpp"; then
     }
     { print }
     index($0, mark) {
-        print "      if (locked && frzT) {"
+        print "      if (locked && frzT && !probing) {"
         print "        static FILE* app_nodes = std::fopen(\"ev-nodes.bin\", \"wb\");"
         print "        const int32_t head[2] = {nd.player, A};"
         print "        if (!app_nodes || std::fwrite(head, sizeof(head), 1, app_nodes) != 1 ||"
