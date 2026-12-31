@@ -1,11 +1,12 @@
 """Read a delivered strategy and describe any decision of its street."""
 import json
+import os
 import subprocess
 
 import numpy as np
 
 from .config import EQUITY_TOOL, EV_TOOL
-from . import categories
+from . import categories, config
 from .hands import CLASS_OF, GRID, HAND_CARDS, HANDS, LABELS
 
 N = len(LABELS)
@@ -23,10 +24,17 @@ def compatible_mass(reach):
     return reach.sum() - per_card[CARD_A] - per_card[CARD_B] + reach
 
 
+def helper(*command, data):
+    """Run one of the native helpers on as many threads as a solve may use."""
+    return subprocess.run([str(x) for x in command], input=data, capture_output=True,
+                          env=dict(os.environ, OMP_NUM_THREADS=str(config.THREADS)))
+
+
 def equities(board, reach):
     data = np.concatenate(reach).astype("<f4").tobytes()
-    out = subprocess.run([str(EQUITY_TOOL), board], input=data, capture_output=True, check=True).stdout
-    return np.frombuffer(out, dtype="<f4").reshape(2, N).astype(float)
+    done = helper(EQUITY_TOOL, board, data=data)
+    done.check_returncode()
+    return np.frombuffer(done.stdout, dtype="<f4").reshape(2, N).astype(float)
 
 
 def slot(hand):
@@ -94,7 +102,7 @@ class Solve:
         spec = self.dir / "app-ev.spec"
         spec.write_text("\n".join(lines) + "\n")
         data = np.array(self.game["ranges"], dtype="<f4").tobytes()
-        done = subprocess.run([str(EV_TOOL), str(spec), str(self.dir / "policy.bin")], input=data, capture_output=True)
+        done = helper(EV_TOOL, spec, self.dir / "policy.bin", data=data)
         spec.unlink()
         if done.returncode:
             return None

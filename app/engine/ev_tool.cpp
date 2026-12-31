@@ -8,15 +8,19 @@
 //           one row of 1326 per action: the acting hand's chips won (final pot share minus chips added after
 //           the root), summed over the opponent hands that reach the decision. Divide by that mass for an EV.
 // exit 5:   the strategy stops before the end of the hand.
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include <omp.h>
 
 #include "binary_io.h"
 #include "cards.h"
@@ -57,7 +61,14 @@ void mass(const Row& ro, Row& out) {
 }
 
 void showdown(const std::string& board, int p, const State& s, const Row& ro, Row& out) {
-  auto& table = tables[board];
+  // Threads work on different cards, so no two of them build the same board. Only the map itself is shared.
+  static std::mutex guard;
+  std::unique_ptr<nlhe::EquityTable>* slot;
+  {
+    std::lock_guard<std::mutex> hold(guard);
+    slot = &tables[board];
+  }
+  auto& table = *slot;
   if (!table) table = std::make_unique<nlhe::EquityTable>(nlhe::parse_cards(board), (1ull << 52) - 1);
   Row eq(N, 0.f), other(N, 0.f), m(N);
   if (p == 0) table->compute(ones.data(), ro.data(), eq.data(), other.data());
@@ -74,14 +85,27 @@ void deal(const std::string& board, const std::string& hist, State s, int p, con
   const double share = 1.0 / (52 - static_cast<int>(board.size() / 2) - 4);
   s.commit[0] = s.commit[1] = 0;
   std::fill(out.begin(), out.end(), 0.f);
-  Row r(N), v(N);
+  // One task per card; the sum runs in card order afterwards, so the result does not depend on the thread count.
+  std::vector<Row> values(52);
+  std::atomic<bool> incomplete{false};
+#pragma omp parallel for schedule(dynamic, 1) if (!omp_in_parallel())
   for (int c = 0; c < 52; ++c) {
     if (used >> c & 1) continue;
+    Row r(N), v(N);
     for (int h = 0; h < N; ++h) r[h] = (t.cards[h][0] == c || t.cards[h][1] == c) ? 0.f : ro[h];
     const std::string card = nlhe::card_str(c);
-    value(board + card, hist + (hist.empty() ? "/" : " /") + card, s, p, r, v);
+    try {
+      value(board + card, hist + (hist.empty() ? "/" : " /") + card, s, p, r, v);
+      values[c] = std::move(v);
+    } catch (const Incomplete&) {
+      incomplete = true;
+    }
+  }
+  if (incomplete) throw Incomplete{};
+  for (int c = 0; c < 52; ++c) {
+    if (used >> c & 1) continue;
     for (int h = 0; h < N; ++h)
-      if (t.cards[h][0] != c && t.cards[h][1] != c) out[h] += static_cast<float>(share * v[h]);
+      if (t.cards[h][0] != c && t.cards[h][1] != c) out[h] += static_cast<float>(share * values[c][h]);
   }
 }
 
