@@ -23,6 +23,7 @@ def loaded(solve_id):
     with LOADED_LOCK:
         if solve_id in LOADED:
             LOADED.move_to_end(solve_id)
+            solver.used(LOADED[solve_id].dir)
             return LOADED[solve_id]
         item = Solve(solver.directory(solve_id))
         LOADED[solve_id] = item

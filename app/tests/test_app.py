@@ -1,6 +1,9 @@
 """python -m unittest from app/. Solver checks are skipped when the engine is not built."""
 import io
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest import mock
 
@@ -81,6 +84,53 @@ class Validation(unittest.TestCase):
         self.assertGreater(len(items), 10)
         for p in items:
             solver.query_of(dict(board="AsKd7c", pot=p["pot"], stack=p["stack"], ranges=p["ranges"]))
+
+
+class Cache(unittest.TestCase):
+    """What prune() deletes, on made-up solves of 100 bytes and states of 1000, each used a minute after the last."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.data = Path(folder.name)
+        self.solves = [self.data / "solves" / (str(i) * 20) for i in range(5)]
+        for i, path in enumerate(self.solves):
+            path.mkdir(parents=True)
+            (path / "policy.json").write_bytes(b"x" * 100)
+            os.utime(path, (60 * i, 60 * i))
+        self.state = self.data / "states" / "state0.state"
+        self.state.parent.mkdir()
+        for path, size in ((self.state, 990), (self.state.with_suffix(".json"), 10)):
+            path.write_bytes(b"x" * size)
+            os.utime(path, (150, 150))   # between solves 2 and 3
+
+    def left(self, *keep, solves=300, size=10**9):
+        with (mock.patch.object(config, "DATA", self.data), mock.patch.object(config, "KEEP_SOLVES", solves),
+              mock.patch.object(config, "KEEP_BYTES", size)):
+            solver.prune(*keep)
+        self.assertEqual(self.state.is_file(), self.state.with_suffix(".json").is_file())
+        return [i for i, p in enumerate(self.solves) if p.exists()], self.state.is_file()
+
+    def test_within_limits(self):
+        self.assertEqual(self.left(solves=5, size=1500), ([0, 1, 2, 3, 4], True))
+
+    def test_size(self):
+        self.assertEqual(self.left(size=1300), ([2, 3, 4], True))
+        self.assertEqual(self.left(size=1100), ([3, 4], False))
+
+    def test_count_leaves_states(self):
+        self.assertEqual(self.left(solves=1), ([4], True))
+
+    def test_keeps_what_was_just_written(self):
+        self.assertEqual(self.left(self.solves[0], self.state, size=0), ([0], True))
+
+    def test_use_counts(self):
+        with mock.patch.object(config, "DATA", self.data):
+            solver.directory("0" * 20)
+        self.assertEqual(self.left(solves=2), ([0, 4], True))
+
+    def test_open_solve_is_kept_whole(self):
+        with mock.patch.object(Path, "rename", side_effect=PermissionError):
+            self.assertEqual(self.left(solves=1), ([0, 1, 2, 3, 4], True))
 
 
 @unittest.skipUnless(BUILT, "solver not built")
