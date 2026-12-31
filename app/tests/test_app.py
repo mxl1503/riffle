@@ -109,6 +109,17 @@ class Solving(unittest.TestCase):
         self.assertAlmostEqual(judged["ev"][0] + judged["ev"][1], SPOT["pot"], delta=1)
         self.assertLess(judged["exploitability_pct"], 1)
 
+    def test_helper_threads(self):
+        """Equities and EVs do not depend on how many threads work them out."""
+        tid, _ = solver.solve(dict(SPOT, board="AsKd7c2c"))
+        turn = Solve(solver.directory(tid))
+        flop = np.random.default_rng(1).random((2, len(LABELS)))
+        found = []
+        for threads in (1, 4):
+            with mock.patch.object(config, "THREADS", threads):
+                found.append((turn.native_values().tobytes(), policy.equities("AsKd7c", flop).tobytes()))
+        self.assertEqual(found[0], found[1])
+
     def test_navigation_and_export(self):
         v = self.solve.view("")
         step = next(a for a in v["actions"] if a["next"]["type"] == "node")
