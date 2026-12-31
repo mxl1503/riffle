@@ -11,9 +11,7 @@ FOLDER then holds `src/`, the build and the launcher `serve.py`. Run the command
     python serve.py --serve PORT       # the service on 127.0.0.1:PORT
     python prove.py river flop wide r315   # solves over HTTP on a random free port
 
-Use a Python with numpy, here
-`C:\Users\MAX LEE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe`.
-A rebuild deletes `src/solver/build`, so stop the server first.
+Use Python 3.12 or later with numpy. A rebuild deletes `src/solver/build`, so stop the server first.
 
 ## Changes to the C++
 
@@ -60,6 +58,9 @@ Upstream's test suite, unmodified (18 tests): 15 pass, 1 fails (`test_progress`)
 solving it again. `test_report` passes when run alone, and with `policy.bin` read into memory
 (`diag_tests.py`, run from `src/app`) all 18 pass. Upstream runs these tests on Linux only.
 
+These results are from before the EV helpers used several threads and the cache had a size limit. The MSVC build has not
+been run since, and the 7 tests that came with those changes have not been run on it.
+
 ## Known limits
 
 - **Which flops have EV.** With R315 built, wide unopened flops with stacks of at least 8 pots go to it and show no EV
@@ -73,4 +74,5 @@ solving it again. `test_report` passes when run alone, and with `policy.bin` rea
   tools put it. They will not start on a computer without it. Microsoft does not license that DLL for redistribution.
 - **CPU.** AVX2, FMA and F16C are required.
 - **2 GB seeks.** The offline `blend=` option of the flop solvers seeks with a 32-bit `long` on Windows. The app does not use it.
-- `nlhe_sl`, `nlhe_node`, `nlhe_protect` and the `ev63` build compile and link, but no proof here exercises them.
+- `nlhe_node`, `nlhe_protect` and the `ev63` build compile and link, but no proof here exercises them. The app never
+  runs them.
