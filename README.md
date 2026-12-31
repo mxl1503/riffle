@@ -1,9 +1,10 @@
 # Riffle
 
-> This is a private, modified copy of [rwt-9829/riffle](https://github.com/rwt-9829/riffle), based on commit `b3df4ad`
+> This is a modified copy of [rwt-9829/riffle](https://github.com/rwt-9829/riffle), based on commit `b3df4ad`
 > and changed since December 2026 for PokerLab. It adds an [MSVC build](msvc/README.md), flop solves
-> that stop once they are accurate enough, and continuing a flop that reached its iteration cap. The licence is still
-> GPL-3.0: anyone who is given a build must also be given its source.
+> that stop once they are accurate enough, continuing a flop that reached its iteration cap, faster EVs after a solve,
+> a size limit for the solve cache and a faster build. The licence is still GPL-3.0: anyone who is given a build must
+> also be given its source.
 
 A no-limit hold'em postflop solver with a browser interface. The solver, the service and the page all run on your
 own computer: nothing is sent anywhere, there is no account, and the service only answers requests from this
@@ -14,25 +15,29 @@ strategy matrix, action frequencies, equity and EV, with node locks, runout repo
 
 ## Download
 
-Ready-made builds for Windows and Linux (x86-64 with AVX2) are on the
-[Releases page](https://github.com/rwt-9829/riffle/releases).
+Ready-made builds of the original, without the changes above, are on its
+[Releases page](https://github.com/rwt-9829/riffle/releases), for Windows and Linux (x86-64 with AVX2). This copy has
+no releases: run it from source.
 
 - **Windows:** unzip `Riffle-windows-x64.zip` and open `Riffle.exe`. The app opens in its own window (it uses
   Microsoft's WebView2, which Windows 11 includes; without it the app opens in your browser). The build is not
   code-signed, so Windows SmartScreen may ask before running it.
 - **Linux:** `tar -xzf Riffle-linux-x64.tar.gz`, then run `Riffle/Riffle`. The app opens in your browser.
 
-These are built by `.github/workflows/release.yml` with `app/desktop/build.py`.
+`.github/workflows/release.yml` makes the same packages from this copy with `app/desktop/build.py`. Run it by hand from
+the Actions tab.
 
 ## Run from source
 
-    git clone https://github.com/rwt-9829/riffle
+    git clone https://github.com/mxl1503/riffle
     cd riffle
     ./run.sh
 
-The first run builds the solver (a few minutes), then the app opens at http://127.0.0.1:8765.
+The first run builds the solver (half a minute on an Apple M5, a few minutes on slower computers), then the app opens
+at http://127.0.0.1:8765.
 
-Requirements: Linux or macOS, Python 3.12+, GCC 11+ with OpenMP (`g++`). On Windows, use the download above or WSL.
+Requirements: Linux or macOS, Python 3.12+, GCC 11+ with OpenMP (`g++`). On Windows, use WSL or the
+[MSVC build](msvc/README.md).
 
 On macOS, Apple's `g++` is clang without OpenMP, so install GCC. The build uses the newest `g++-NN` it finds; set
 `CXX` to use another:
@@ -42,9 +47,9 @@ On macOS, Apple's `g++` is clang without OpenMP, so install GCC. The build uses 
 
 Options: `--port N`, `SOLVER_THREADS=N` (default: all cores), `PYTHON=python3.13`.
 
-Tested on x86-64 Linux. R315, the solver for wide single-raised flops, needs an x86-64 CPU with AVX2; on other
-machines those flops go to the sampling solver. The ARM build path (through SIMDe) is included but was not
-re-tested for this release.
+Every pull request is tested on x86-64 Linux (`.github/workflows/test.yml`). The ARM build, which goes through SIMDe,
+was tested by hand on an Apple M5 with GCC 14. R315, the solver for wide single-raised flops, is only built for x86-64
+CPUs with AVX2; on other machines those flops go to the sampling solver.
 
 ## What it does
 
@@ -140,8 +145,8 @@ carry the numbers of the experiments they came from (`query30.py`, `plan59.py`, 
 
 ## Support
 
-Riffle is free. If it helps you and you want to support the work, donations are welcome on the **Ethereum network**
-(ETH, or tokens such as USDT and USDC sent over Ethereum):
+Riffle is free. If it helps you and you want to support the original author's work, donations are welcome on the
+**Ethereum network** (ETH, or tokens such as USDT and USDC sent over Ethereum):
 
     0x98C57057f54a9877E3c7249Adb053E943aF98FeF
 
@@ -152,4 +157,4 @@ Please send on Ethereum mainnet only; funds sent to this address over another ne
 GPL-3.0, see [LICENSE](LICENSE). The fonts in `app/web/fonts` (Archivo, IBM Plex Mono) are under the SIL Open Font
 License. `solver/vendor` holds [SIMDe](https://github.com/simd-everywhere/simde) (MIT), used only for ARM builds.
 
-Contact: @rwt9829 on Discord, @retweetrwt on X, rwt9829@gmail.com.
+Contact for the original project: @rwt9829 on Discord, @retweetrwt on X, rwt9829@gmail.com.
