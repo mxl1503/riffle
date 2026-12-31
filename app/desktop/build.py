@@ -17,9 +17,9 @@ SOLVER = APP.parent / "solver"
 HERE = APP / "desktop"
 EXE = ".exe" if sys.platform == "win32" else ""
 # Builds of the solver the app uses, under solver/build. Their compiled programs are shipped.
-BUILDS = ["fast30", "ev63", "app-ev", "app-lock", "menu57", "r315"]
+BUILDS = ["fast30", "app-ev", "app-lock", "menu57", "r315"]
 VERSION = "0.1.0"
-NAMES = {"fullcfr", "nlhe_solve", "nlhe_sl", "nlhe_node", "nlhe_protect", "tree_stats"}
+NAMES = {"fullcfr", "nlhe_solve", "nlhe_sl", "tree_stats"}
 
 
 def named(f):

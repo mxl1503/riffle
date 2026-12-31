@@ -10,13 +10,20 @@ case "$(uname -m):$(uname -s)" in
     *) arch=-march=native ;;
 esac
 arch=${SOLVER_ARCH:-$arch}
-cc=${CXX:-g++}
-if test -z "${CXX:-}" && command -v g++-16 >/dev/null; then cc=g++-16; fi
+. "$here/../../solver/compiler.sh"
+cc=$CXX
+# The programs do not depend on each other: start each build and wait for all of them at the end (JOBS=1: one by one).
+pids=
+start() {
+    if test "${JOBS:-}" = 1; then "$@"; return; fi
+    "$@" &
+    pids="$pids $!"
+}
 libs=
 case "$(uname -s)" in MINGW*|MSYS*) arch="$arch -I$here/../../solver/win"; libs="-static -Wl,--stack,16777216 -lpsapi" ;; esac
 mkdir -p "$here/build"
 for tool in equity_tool ev_tool; do
-    "$cc" -O3 $arch -std=c++17 -fopenmp -I"$native" "$here/$tool.cpp" \
+    start "$cc" -O3 $arch -std=c++17 -fopenmp -I"$native" "$here/$tool.cpp" \
         "$native/build/equity.o" "$native/build/handeval.o" -o "$here/build/$tool" $libs
 done
 
@@ -68,7 +75,7 @@ if test -f "$src/fullcfr.cpp"; then
         print "          throw std::runtime_error(\"could not write ev-nodes.bin\");"
         print "      }"
     }' "$src/fullcfr.cpp" > "$dest/fullcfr.cpp"
-    "$cc" -O3 $arch -I"$bench/build" -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$cpp" \
+    start "$cc" -O3 $arch -I"$bench/build" -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$cpp" \
         -o "$dest/build/fullcfr" "$dest/fullcfr.cpp" "$cpp/build/eqmatrix.o" "$cpp/build/handeval.o" "$cpp/tree.cpp" $libs
 fi
 
@@ -89,7 +96,7 @@ if test -f "$core/main.cpp"; then
     NR == 1 { print "#include \"progress.h\"" }
     index($0, tick) { print "      app_progress(it);" }
     { print }' "$flop/runouts.cpp" > "$dest/fullcfr/runouts.cpp"
-    "$cc" -O3 $arch -I"$bench/build" -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$core" \
+    start "$cc" -O3 $arch -I"$bench/build" -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$core" \
         -o "$dest/fullcfr/build/fullcfr" "$dest/fullcfr/runouts.cpp" "$core/build/eqmatrix.o" "$core/build/handeval.o" "$core/build/tree.o" $libs
     for f in "$core"/build/*; do
         case "$f" in */nlhe_solve|*/main.o) ;; *) ln -sf "$f" "$dest/cpp/build/" ;; esac
@@ -112,6 +119,7 @@ if test -f "$core/main.cpp"; then
     for o in handeval tree solver dl net equity eqmatrix product fullgame bucket_river_leaf build_rev sl v1_generator; do
         objs="$objs $core/build/$o.o"
     done
-    "$cc" -O3 $arch -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$core" -I"$here" \
+    start "$cc" -O3 $arch -fno-trapping-math -std=c++17 -fopenmp -fPIC -I"$core" -I"$here" \
         "$dest/cpp/app_main.cpp" $objs -o "$dest/cpp/build/nlhe_solve" $libs
 fi
+for pid in $pids; do wait "$pid"; done

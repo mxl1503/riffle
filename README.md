@@ -34,10 +34,11 @@ The first run builds the solver (a few minutes), then the app opens at http://12
 
 Requirements: Linux or macOS, Python 3.12+, GCC 11+ with OpenMP (`g++`). On Windows, use the download above or WSL.
 
-On macOS, Apple's `g++` is clang without OpenMP, so install GCC and point the build at it:
+On macOS, Apple's `g++` is clang without OpenMP, so install GCC. The build uses the newest `g++-NN` it finds; set
+`CXX` to use another:
 
     brew install gcc python
-    CXX=g++-15 ./run.sh        # the g++-NN that brew installed
+    ./run.sh
 
 Options: `--port N`, `SOLVER_THREADS=N` (default: all cores), `PYTHON=python3.13`.
 
@@ -129,7 +130,8 @@ best-response measurement on the solved betting tree, not a certification.
 - `app/web/`: the page, plain HTML/CSS/JS with no dependencies.
 - `app/desktop/`: packaging of the downloads (PyInstaller), and the check that solves with a finished package.
 - `app/tests/`: run `.venv/bin/python -m unittest` from `app/`.
-- `solver/src/`: C++ sources of the solver programs. `solver/build.sh` compiles them into `solver/build/`.
+- `solver/src/`: C++ sources of the solver programs. `solver/build.sh` compiles the ones the app uses into
+  `solver/build/`, and with `RESEARCH=1` the rest too.
 - `solver/*.py`, `solver/*.json`: the scripts and settings that prepare a solve and read its result.
   `solver/forest/tree.bin` is the model that sets the flop solver's starting strategy.
 
