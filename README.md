@@ -62,7 +62,8 @@ re-tested for this release.
 - **Keyboard:** press Keys in the header for the list. Paper and ink themes switch with T.
 - **Export:** CSV of the node on screen, JSON of the whole street.
 - **Speed:** solves are cached by their exact inputs under `app/data/`; the whole street comes back at once, so
-  moving through the tree does not re-solve.
+  moving through the tree does not re-solve. The cache holds up to 300 solves and 20 GB, saved flop states included,
+  and drops what was used longest ago. Change the limits with `SOLVER_KEEP=N` and `SOLVER_KEEP_GB=N`.
 
 ## Node locks
 

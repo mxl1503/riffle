@@ -28,7 +28,14 @@ def directory(solve_id):
     path = config.DATA / "solves" / solve_id
     if not (path / "policy.json").is_file():
         raise SolveError("Unknown solve")
+    used(path)
     return path
+
+
+def used(path):
+    """Note that a solve was just used. prune() goes by this time."""
+    with contextlib.suppress(OSError):
+        os.utime(path)
 
 
 def limit_of(seconds, iterations):
@@ -200,7 +207,9 @@ def execute(target, source, limit, full=True, locks=None):
             raise SolveError("This flop engine did not run continuous checks")
         meta["checks"] = before + checks
         meta["saved"] = keep_progress(state, part, limit, meta["checks"])
-    prune()
+        prune(target, state)
+    else:
+        prune(target)
     return meta
 
 
@@ -372,8 +381,39 @@ def lock(base_id, changes, clear, seconds, iterations=None, fresh=False):
     return solve_id, cached
 
 
-def prune():
-    root = config.DATA / "solves"
-    old = sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
-    for path in old[:max(0, len(old) - config.KEEP_SOLVES)]:
-        shutil.rmtree(path, ignore_errors=True)
+def prune(*keep):
+    """Delete the solves and saved flop states that were used longest ago until both limits in config hold.
+
+    The paths in keep, what the solve that just ended wrote, stay whatever their size."""
+    solves, states = config.DATA / "solves", config.DATA / "states"
+    items = []
+    for path in solves.iterdir():
+        with contextlib.suppress(OSError):   # a runout report deletes its own solves meanwhile
+            if path.suffix == ".old":
+                shutil.rmtree(path, ignore_errors=True)
+            elif path.is_dir():
+                with os.scandir(path) as files:
+                    items.append((path.stat().st_mtime, sum(f.stat().st_size for f in files), path))
+    # A state is up to three files: NAME.state, its note NAME.json and, after a crash, an unfinished NAME.part.
+    for name in {f.stem for f in states.glob("*")}:
+        files = [f.stat() for f in states.glob(f"{name}.*")]
+        items.append((max(f.st_mtime for f in files), sum(f.st_size for f in files), states / f"{name}.state"))
+    count, total = sum(path.parent == solves for _, _, path in items), sum(size for _, size, _ in items)
+    for _, size, path in sorted(items):
+        solve = path.parent == solves
+        if path not in keep and (total > config.KEEP_BYTES or solve and count > config.KEEP_SOLVES) and discard(path):
+            total, count = total - size, count - solve
+
+
+def discard(path):
+    """Delete one solve or saved state. False when a file of it is open, which only Windows minds."""
+    try:
+        if path.suffix == ".state":
+            for suffix in (".json", ".state", ".part"):   # the note first: without it the state is not used
+                path.with_suffix(suffix).unlink(missing_ok=True)
+        else:
+            # Renamed first, so that a solve is either whole or gone.
+            shutil.rmtree(path.rename(path.with_name(path.name + ".old")), ignore_errors=True)
+    except OSError:
+        return False
+    return True

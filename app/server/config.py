@@ -35,6 +35,8 @@ MAX_ITERATIONS = 1_000_000
 ITERATION_TIMEOUT = 6 * 3600
 MIN_SECONDS = 0.5
 DEFAULT_SECONDS = 9.2
+# Solves and saved flop states stay on disk until either limit is reached. The ones used longest ago go first.
 KEEP_SOLVES = int(os.getenv("SOLVER_KEEP", "300"))
+KEEP_BYTES = int(float(os.getenv("SOLVER_KEEP_GB", "20")) * 1e9)
 # Fewest iterations seen to give a settled strategy: below this, frequencies can still move a lot.
 FEW = dict(flop=200, turn=150, river=100)
